@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user preferences and regional settings.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The user's display name."
+        },
+        "market": {
+          "type": "string",
+          "description": "The selected regional market for compliance."
+        },
+        "tone": {
+          "type": "string",
+          "description": "The professional tone for AI responses.",
+          "enum": ["Action-Oriented", "Formal", "Direct", "Concise"]
+        },
+        "language": {
+          "type": "string",
+          "description": "User's preferred output language.",
+          "enum": ["English", "Urdu", "Hindi", "Spanish", "French", "German"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "market", "tone"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "An administrative task with AI-generated results.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Short title of the task."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "processing", "completed", "shredded"]
+        },
+        "input": {
+          "type": "string",
+          "description": "The user's original request text."
+        },
+        "result": {
+          "type": "string",
+          "description": "The AI-generated factual result."
+        },
+        "certification": {
+          "type": "string",
+          "description": "Optional certification note."
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Category tags for the task."
+        },
+        "feedback": {
+          "type": "string",
+          "enum": ["factual", "correction-needed"],
+          "description": "User feedback on the result."
+        },
+        "protocol": {
+          "type": "string",
+          "description": "The processing protocol used (e.g. zero-knowledge)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "status", "input"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles indexed by UID."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Isolated tasks for each user."
+    }
+  }
+}

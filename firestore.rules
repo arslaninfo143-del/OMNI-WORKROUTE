@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 3. Primitive Definition
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Entities Validation
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['name', 'market', 'tone', 'language', 'createdAt', 'updatedAt']) 
+        && data.keys().size() == 6
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.market is string && data.market.size() > 0 && data.market.size() <= 50
+        && data.tone in ['Action-Oriented', 'Formal', 'Direct', 'Concise']
+        && data.language in ['English', 'Urdu', 'Hindi', 'Spanish', 'French', 'German']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['title', 'status', 'input', 'createdAt', 'updatedAt'])
+        && data.keys().size() >= 5 && data.keys().size() <= 10 // allow result, certification, tags, feedback, protocol
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 100
+        && data.status in ['pending', 'processing', 'completed', 'shredded']
+        && data.input is string && data.input.size() > 0 && data.input.size() <= 10000
+        && (data.get('result', '') is string && data.get('result', '').size() <= 50000)
+        && (data.get('certification', '') is string && data.get('certification', '').size() <= 1000)
+        && (data.get('tags', []) is list && data.get('tags', []).size() <= 10)
+        && (data.get('feedback', '') == '' || data.get('feedback', '') in ['factual', 'correction-needed'])
+        && (data.get('protocol', '') is string && data.get('protocol', '').size() <= 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. The "Master Gate" (Relational Sync)
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) 
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      
+      allow update: if isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Profile
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'market', 'tone', 'language', 'updatedAt'])
+        );
+
+      match /tasks/{taskId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId);
+        
+        allow create: if isOwner(userId) 
+          && isValidTask(incoming())
+          && incoming().status == 'completed'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isOwner(userId)
+          && isValidTask(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Update Status, Result, or Tags
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'result', 'tags', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Connection test path
+    match /test/connection {
+       allow get: if true;
+    }
+  }
+}
